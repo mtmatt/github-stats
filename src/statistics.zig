@@ -597,6 +597,12 @@ fn getLinesChanged(
         }
         switch (try item.repo.getLinesChanged(arena, client, self.user)) {
             .ok => {},
+            .no_content, .not_found, .unprocessable_entity => |status| {
+                std.log.warn(
+                    "Skipping lines changed for {s} ({?s})",
+                    .{ item.repo.name, status.phrase() },
+                );
+            },
             // If we're hitting rate limits on this API, just clone the repo
             // locally to compute lines changed
             // https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api?apiVersion=2026-03-10#rate-limit-errors
@@ -625,6 +631,13 @@ fn getLinesChanged(
                             self.emails,
                         ) catch |e| switch (e) {
                             error.GitNotInstalled => 0,
+                            error.CloneFailed, error.LogFailed => blk: {
+                                std.log.warn(
+                                    "Skipping lines changed for {s} ({s})",
+                                    .{ item.repo.name, @errorName(e) },
+                                );
+                                break :blk 0;
+                            },
                             else => return e,
                         };
                         std.log.info("Got {d} line{s} changed by {s} in {s}", .{
